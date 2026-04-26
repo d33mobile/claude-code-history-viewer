@@ -468,6 +468,12 @@ handler_json!(
 );
 
 handler_json!(
+    get_session_subagents,
+    SessionPathParam,
+    |p: SessionPathParam| async move { commands::session::get_session_subagents(p.session_path).await }
+);
+
+handler_json!(
     restore_file,
     RestoreFileParams,
     |p: RestoreFileParams| async move { commands::session::restore_file(p.file_path, p.content).await }

@@ -188,14 +188,34 @@ export const createMessageSlice: StateCreator<
     const preserveStack = shouldTreatAsSubagent;
     isSubagentNav = false;
 
-    set({
-      messages: [],
-      pagination: { ...INITIAL_PAGINATION },
-      isLoadingMessages: true,
-      subagentSessions: [],
-      toolUseToSubagentMap: EMPTY_SUBAGENT_MAP as Map<string, string>,
-      ...(preserveStack ? {} : { parentSessionStack: [] }),
-    });
+    // For an in-place reload (file watcher firing on the currently-selected
+    // session) we touch as little state as possible: any blank-out of
+    // messages / subagentSessions causes MessageViewer or the SubagentPanel
+    // to unmount briefly, which is exactly the visible flicker. Everything
+    // gets atomically replaced when the fetch returns below.
+    // For a *new* session selection we still clear, so the viewer can't
+    // briefly render the previous conversation under the new header.
+    if (isInPlaceReload) {
+      // Only adjust parentSessionStack — required so a normal reload
+      // (`refreshCurrentSession` from the header button, sidechain filter
+      // toggle) drops the parent breadcrumb when not in a subagent. We
+      // intentionally do NOT clear `messages`, `pagination`,
+      // `isLoadingMessages`, `subagentSessions`, or
+      // `toolUseToSubagentMap` here — they get refreshed atomically once
+      // the fetch + loadSubagents resolve.
+      if (!preserveStack) {
+        set({ parentSessionStack: [] });
+      }
+    } else {
+      set({
+        messages: [],
+        pagination: { ...INITIAL_PAGINATION },
+        isLoadingMessages: true,
+        subagentSessions: [],
+        toolUseToSubagentMap: EMPTY_SUBAGENT_MAP as Map<string, string>,
+        ...(preserveStack ? {} : { parentSessionStack: [] }),
+      });
+    }
 
     // Reset message filters on session switch
     get().resetMessageFilter();

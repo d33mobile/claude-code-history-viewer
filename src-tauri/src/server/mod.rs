@@ -86,6 +86,7 @@ pub fn build_router(state: Arc<AppState>, host: &str, port: u16, dist_dir: Optio
         )
         .route("/search_messages", post(h::search_messages))
         .route("/get_recent_edits", post(h::get_recent_edits))
+        .route("/get_session_subagents", post(h::get_session_subagents))
         .route("/restore_file", post(h::restore_file))
         // Rename commands
         .route("/rename_session_native", post(h::rename_session_native))
@@ -340,13 +341,13 @@ async fn embedded_asset_handler(req: Request) -> Response {
     let path = req.uri().path().trim_start_matches('/');
 
     // Try the exact path first, then fall back to index.html for SPA routing.
-    let (data, mime) = if let Some(file) = EmbeddedAssets::get(path) {
+    let (data, mime, is_index) = if let Some(file) = EmbeddedAssets::get(path) {
         let mime = mime_guess::from_path(path)
             .first_or_octet_stream()
             .to_string();
-        (file.data, mime)
+        (file.data, mime, path == "index.html")
     } else if let Some(index) = EmbeddedAssets::get("index.html") {
-        (index.data, "text/html".to_string())
+        (index.data, "text/html".to_string(), true)
     } else {
         return (
             StatusCode::NOT_FOUND,
@@ -355,9 +356,20 @@ async fn embedded_asset_handler(req: Request) -> Response {
             .into_response();
     };
 
+    // Vite emits content-addressed filenames in dist/assets/* — those are
+    // safe to cache forever. The HTML shell (and any unknown path served
+    // as the SPA fallback) must always re-validate, otherwise upgrades
+    // stay invisible to users with a cached bundle until manual refresh.
+    let cache_header = if is_index || path.is_empty() || !path.starts_with("assets/") {
+        "no-cache"
+    } else {
+        "public, max-age=31536000, immutable"
+    };
+
     Response::builder()
         .status(StatusCode::OK)
         .header(header::CONTENT_TYPE, mime)
+        .header(header::CACHE_CONTROL, cache_header)
         .body(Body::from(data.into_owned()))
         .unwrap_or_else(|_| StatusCode::INTERNAL_SERVER_ERROR.into_response())
 }
