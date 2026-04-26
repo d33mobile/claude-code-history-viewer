@@ -188,14 +188,29 @@ export const createMessageSlice: StateCreator<
     const preserveStack = shouldTreatAsSubagent;
     isSubagentNav = false;
 
-    set({
-      messages: [],
-      pagination: { ...INITIAL_PAGINATION },
-      isLoadingMessages: true,
-      subagentSessions: [],
-      toolUseToSubagentMap: EMPTY_SUBAGENT_MAP as Map<string, string>,
-      ...(preserveStack ? {} : { parentSessionStack: [] }),
-    });
+    // For an in-place reload (file watcher firing on the active session)
+    // we keep `messages` and `isLoadingMessages=false` so MessageViewer
+    // never falls back to its full-screen loading branch — that's what
+    // produced the rapid spinner↔content flicker for users with a Claude
+    // Code session writing to the same JSONL the viewer is showing.
+    // For a *new* session selection we still clear so the viewer can't
+    // briefly render the previous conversation under the new header.
+    if (isInPlaceReload) {
+      set({
+        subagentSessions: [],
+        toolUseToSubagentMap: EMPTY_SUBAGENT_MAP as Map<string, string>,
+        ...(preserveStack ? {} : { parentSessionStack: [] }),
+      });
+    } else {
+      set({
+        messages: [],
+        pagination: { ...INITIAL_PAGINATION },
+        isLoadingMessages: true,
+        subagentSessions: [],
+        toolUseToSubagentMap: EMPTY_SUBAGENT_MAP as Map<string, string>,
+        ...(preserveStack ? {} : { parentSessionStack: [] }),
+      });
+    }
 
     // Reset message filters on session switch
     get().resetMessageFilter();
